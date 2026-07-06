@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>参照レポート — RAG透明性ダッシュボード（デモ）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Shippori+Mincho+B1:wght@600;800&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F7F7F4; --card:#FFFFFF; --ink:#1B2422; --sub:#6E7A77;
+    --line:#E4E6E1; --teal:#0E8A7B; --teal-soft:#E3F2EF;
+    --amber:#B97F1F; --amber-soft:#F7EEDD;
+    --c1:#0E8A7B; --c2:#3B5BDB; --c3:#B97F1F; --c4:#8A5BC0; --c5:#C5514B;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--paper);color:var(--ink);
+    font-family:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN",sans-serif;
+    font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .num{font-family:"IBM Plex Sans","Zen Kaku Gothic New",sans-serif;font-variant-numeric:tabular-nums}
+
+  header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+  .hwrap{max-width:1040px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .brand{font-family:"Shippori Mincho B1",serif;font-weight:800;font-size:20px;letter-spacing:.04em}
+  .brand small{font-family:"Zen Kaku Gothic New",sans-serif;font-weight:500;font-size:11px;color:var(--sub);display:block;letter-spacing:.12em;margin-top:-2px}
+  .demo-badge{font-size:11px;font-weight:700;color:var(--amber);background:var(--amber-soft);
+    border:1px solid #E8D9B8;border-radius:999px;padding:3px 10px;letter-spacing:.06em}
+  .spacer{flex:1}
+  .persona{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:3px}
+  .persona button{border:0;background:transparent;font:inherit;font-size:13px;font-weight:500;
+    color:var(--sub);padding:6px 14px;border-radius:999px;cursor:pointer;transition:all .15s}
+  .persona button.on{background:var(--ink);color:#fff;font-weight:700}
+  .persona button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+  main{max-width:1040px;margin:0 auto;padding:26px 20px 60px}
+  .lead{margin-bottom:22px}
+  .lead h1{font-family:"Shippori Mincho B1",serif;font-weight:600;font-size:26px;letter-spacing:.02em}
+  .lead p{color:var(--sub);font-size:13.5px;margin-top:4px}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .stat .label{font-size:12px;color:var(--sub);letter-spacing:.08em;font-weight:500}
+  .stat .val{font-size:32px;font-weight:600;margin-top:2px}
+  .stat .val .unit{font-size:15px;color:var(--sub);font-weight:500;margin-left:2px}
+  .stat .delta{font-size:12px;color:var(--teal);font-weight:700;margin-top:2px}
+  .stat.money .val{color:var(--amber)}
+
+  .grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-bottom:14px}
+  .card h2{font-size:14px;font-weight:700;letter-spacing:.04em;margin-bottom:12px}
+  .card h2 span{color:var(--sub);font-weight:500;font-size:12px;margin-left:8px}
+
+  .legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px}
+  .legend div{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+  .dot{width:9px;height:9px;border-radius:50%}
+
+  /* signature: live feed */
+  .feedcard{border-left:4px solid var(--teal)}
+  .feedhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .pulse{width:9px;height:9px;border-radius:50%;background:var(--teal);position:relative}
+  .pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+    border:2px solid var(--teal);opacity:.5;animation:pulse 2s ease-out infinite}
+  @keyframes pulse{from{transform:scale(.6);opacity:.7}to{transform:scale(1.6);opacity:0}}
+  .feedhead h2{margin:0}
+  #feed{list-style:none;display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:hidden}
+  #feed li{background:var(--paper);border:1px solid var(--line);border-radius:10px;
+    padding:9px 12px;font-size:13px;display:flex;gap:10px;align-items:baseline;
+    animation:slidein .4s ease}
+  @keyframes slidein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+  #feed .src{font-weight:700;white-space:nowrap}
+  #feed .yen{margin-left:auto;color:var(--amber);font-weight:600;white-space:nowrap}
+  #feed .t{color:var(--sub);font-size:11px;white-space:nowrap}
+
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11.5px;color:var(--sub);font-weight:500;text-align:left;letter-spacing:.06em;
+    padding:6px 8px;border-bottom:1px solid var(--line)}
+  th:last-child,td:last-child{text-align:right}
+  td{padding:10px 8px;border-bottom:1px solid var(--line);font-size:13.5px;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .bar{height:6px;border-radius:3px;background:var(--teal-soft);position:relative;min-width:60px}
+  .bar i{position:absolute;inset:0;right:auto;background:var(--teal);border-radius:3px}
+  .yen{color:var(--amber);font-weight:600}
+  .badge{font-size:10.5px;font-weight:700;border-radius:5px;padding:2px 7px;letter-spacing:.04em}
+  .badge.rag{background:var(--teal-soft);color:var(--teal)}
+  .badge.pub{background:#EEF1F9;color:#3B5BDB}
+
+  footer{max-width:1040px;margin:0 auto;padding:0 20px 40px;color:var(--sub);font-size:12px}
+  footer b{color:var(--ink)}
+
+  @media(max-width:760px){
+    .stats{grid-template-columns:1fr}
+    .grid2{grid-template-columns:1fr}
+    .stat .val{font-size:28px}
+    th:nth-child(4),td:nth-child(4){display:none}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{animation:none !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hwrap">
+    <div class="brand">参照レポート<small>RAG TRANSPARENCY DASHBOARD</small></div>
+    <span class="demo-badge">デモ・架空データ</span>
+    <div class="spacer"></div>
+    <div class="persona" role="tablist" aria-label="表示の切り替え">
+      <button id="pCreator" class="on" role="tab" aria-selected="true">クリエイター</button>
+      <button id="pMedia" role="tab" aria-selected="false">メディア企業</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="lead">
+    <h1 id="leadTitle">あなたの記事は、いまAIに読まれています</h1>
+    <p id="leadSub">直近30日間に、AIがあなたのコンテンツを参照した回数と、発生した対価の記録です。データはすべて架空のサンプルです。</p>
+  </div>
+
+  <section class="stats">
+    <div class="card stat">
+      <div class="label">総参照回数（30日）</div>
+      <div class="val num"><span id="statRefs">0</span><span class="unit">回</span></div>
+      <div class="delta" id="statRefsDelta"></div>
+    </div>
+    <div class="card stat money">
+      <div class="label">還元見込み額（30日）</div>
+      <div class="val num">¥<span id="statYen">0</span></div>
+      <div class="delta" id="statYenDelta"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">参照されたコンテンツ</div>
+      <div class="val num"><span id="statItems">0</span><span class="unit" id="statItemsUnit">記事</span></div>
+      <div class="delta" id="statItemsDelta"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>日次参照回数<span>直近30日</span></h2>
+      <svg id="lineChart" viewBox="0 0 640 220" width="100%" role="img" aria-label="日次参照回数の折れ線グラフ"></svg>
+    </div>
+    <div class="card">
+      <h2>参照元AIの内訳</h2>
+      <svg id="donut" viewBox="0 0 220 220" width="78%" style="max-width:210px;display:block;margin:4px auto" role="img" aria-label="参照元AIの内訳の円グラフ"></svg>
+      <div class="legend" id="donutLegend"></div>
+    </div>
+  </section>
+
+  <section class="card feedcard" style="margin-bottom:14px">
+    <div class="feedhead"><span class="pulse" aria-hidden="true"></span><h2>参照ログ（ライブ）</h2></div>
+    <ul id="feed" aria-live="polite"></ul>
+  </section>
+
+  <section class="card">
+    <h2 id="tableTitle">コンテンツ別の参照実績</h2>
+    <table>
+      <thead><tr>
+        <th id="thName">タイトル</th><th>階層</th><th>参照回数</th><th style="width:22%">比率</th><th>還元見込み</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>
+  <p><b>このページについて：</b>noteが構築を進めるRAGデータエコシステム（GENIAC採択事業）における「参照の透明性」のコンセプトを示すために、外部の一個人が作成した非公式のデモです。数値・記事名・還元単価はすべて架空であり、note株式会社およびnoteのサービスとは関係ありません。「階層」列の <span class="badge pub">公開note</span> は無料公開されている記事、<span class="badge rag">RAG</span> は非公開のままAIの回答生成時に参照されるコンテンツを表します。</p>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var AI = [
+    {name:"ChatGPT",     color:"var(--c1)", w:34},
+    {name:"AIによる概要", color:"var(--c2)", w:24},
+    {name:"Perplexity",  color:"var(--c3)", w:18},
+    {name:"Copilot",     color:"var(--c4)", w:14},
+    {name:"Claude",      color:"var(--c5)", w:10}
+  ];
+
+  var DATA = {
+    creator: {
+      lead:"あなたの記事は、いまAIに読まれています",
+      sub:"直近30日間に、AIがあなたのコンテンツを参照した回数と、発生した対価の記録です。データはすべて架空のサンプルです。",
+      unit:"記事", th:"タイトル",
+      rate:2.4, base:38, amp:22,
+      items:[
+        {t:"インボイス制度、フリーランス2年目の実際のところ", tier:"rag", share:.27},
+        {t:"ウェブメディア20年で学んだ「バズより信頼」の話",   tier:"pub", share:.22},
+        {t:"Claude APIでiPhoneメモを自動整理する仕組みを作った", tier:"pub", share:.19},
+        {t:"ライブ配信事業の立ち上げで失敗した3つのこと",       tier:"rag", share:.14},
+        {t:"動画メディアのKPI設計・実践メモ（有料）",           tier:"rag", share:.11},
+        {t:"取材依頼メールの書き方テンプレート",               tier:"pub", share:.07}
+      ]
+    },
+    media: {
+      lead:"貴社コンテンツのAI参照状況",
+      sub:"RAGデータベースに預けたコンテンツと公開noteが、直近30日間にAIに参照された回数と還元見込みの記録です。データはすべて架空のサンプルです。",
+      unit:"件", th:"コンテンツ",
+      rate:3.1, base:420, amp:180,
+      items:[
+        {t:"『実践・生成AI導入ガイド』（書籍・全章）",         tier:"rag", share:.24},
+        {t:"業界ニュースアーカイブ 2020–2025",                 tier:"rag", share:.21},
+        {t:"『DX白書』統計データ編",                           tier:"rag", share:.18},
+        {t:"編集部特集「AIと著作権」全12回",                   tier:"pub", share:.15},
+        {t:"専門家インタビューシリーズ（音声書き起こし）",     tier:"rag", share:.12},
+        {t:"用語集・キーワード解説 800項目",                   tier:"pub", share:.10}
+      ]
+    }
+  };
+
+  var state = "creator";
+  var feedTimer = null;
+
+  function seedSeries(base, amp){
+    var out=[], v;
+    for(var i=0;i<30;i++){
+      v = base + amp*Math.sin(i/4.2) + amp*.7*Math.sin(i/1.9+2)
+            + (i>21 ? (i-21)*amp*.16 : 0);           // 直近で緩やかに増加
+      out.push(Math.max(4, Math.round(v)));
+    }
+    return out;
+  }
+
+  function fmt(n){ return n.toLocaleString("ja-JP"); }
+
+  function render(){
+    var d = DATA[state];
+    var series = seedSeries(d.base, d.amp);
+    var total = series.reduce(function(a,b){return a+b;},0);
+    var yen = Math.round(total * d.rate);
+
+    document.getElementById("leadTitle").textContent = d.lead;
+    document.getElementById("leadSub").textContent = d.sub;
+    document.getElementById("statItemsUnit").textContent = d.unit;
+    document.getElementById("thName").textContent = d.th;
+
+    countUp("statRefs", total);
+    countUp("statYen", yen);
+    countUp("statItems", d.items.length);
+    document.getElementById("statRefsDelta").textContent = "前月比 +18%";
+    document.getElementById("statYenDelta").textContent  = "参照1回あたり ¥" + d.rate.toFixed(1) + "（仮単価）";
+    document.getElementById("statItemsDelta").textContent = "うちRAG階層 " +
+      d.items.filter(function(x){return x.tier==="rag";}).length + d.unit;
+
+    drawLine(series);
+    drawDonut();
+    drawTable(d, total);
+    startFeed(d);
+  }
+
+  function countUp(id, target){
+    var el = document.getElementById(id);
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(reduce){ el.textContent = fmt(target); return; }
+    var t0 = performance.now(), dur = 700;
+    function step(t){
+      var p = Math.min(1,(t-t0)/dur);
+      el.textContent = fmt(Math.round(target * (1-Math.pow(1-p,3))));
+      if(p<1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function drawLine(s){
+    var svg = document.getElementById("lineChart");
+    var W=640,H=220,L=42,R=10,T=14,B=26;
+    var max = Math.max.apply(null,s)*1.15;
+    function x(i){ return L + i*(W-L-R)/(s.length-1); }
+    function y(v){ return T + (H-T-B)*(1 - v/max); }
+    var grid="", labels="";
+    for(var g=0; g<=3; g++){
+      var gv = Math.round(max*g/3), gy = y(gv);
+      grid += '<line x1="'+L+'" y1="'+gy+'" x2="'+(W-R)+'" y2="'+gy+'" stroke="var(--line)" stroke-width="1"/>';
+      labels += '<text x="'+(L-8)+'" y="'+(gy+4)+'" text-anchor="end" font-size="10" fill="var(--sub)" class="num">'+gv+'</text>';
+    }
+    var path = s.map(function(v,i){ return (i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1); }).join(" ");
+    var area = path + " L"+x(s.length-1)+" "+y(0)+" L"+x(0)+" "+y(0)+" Z";
+    var dots = "";
+    [0,9,19,29].forEach(function(i){
+      labels += '<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle" font-size="10" fill="var(--sub)" class="num">'+(30-i)+'日前</text>';
+    });
+    dots = '<circle cx="'+x(29)+'" cy="'+y(s[29])+'" r="4" fill="var(--teal)"/>';
+    svg.innerHTML = grid + labels
+      + '<path d="'+area+'" fill="var(--teal-soft)" opacity=".55"/>'
+      + '<path d="'+path+'" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round"/>'
+      + dots;
+  }
+
+  function drawDonut(){
+    var svg = document.getElementById("donut");
+    var leg = document.getElementById("donutLegend");
+    var cx=110, cy=110, r=78, sw=30, C=2*Math.PI*r;
+    var off=0, html="";
+    AI.forEach(function(a){
+      var frac=a.w/100;
+      html += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+a.color+'" stroke-width="'+sw+'"'
+        + ' stroke-dasharray="'+(C*frac)+' '+(C*(1-frac))+'"'
+        + ' stroke-dashoffset="'+(-C*off)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
+      off += frac;
+    });
+    html += '<text x="'+cx+'" y="'+(cy-4)+'" text-anchor="middle" font-size="13" fill="var(--sub)">最多</text>'
+          + '<text x="'+cx+'" y="'+(cy+18)+'" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">'+AI[0].name+'</text>';
+    svg.innerHTML = html;
+    leg.innerHTML = AI.map(function(a){
+      return '<div><span class="dot" style="background:'+a.color+'"></span>'+a.name+'<span class="num" style="margin-left:2px">'+a.w+'%</span></div>';
+    }).join("");
+  }
+
+  function drawTable(d, total){
+    var tb = document.getElementById("tbody");
+    var maxShare = d.items[0].share;
+    tb.innerHTML = d.items.map(function(it){
+      var refs = Math.round(total*it.share);
+      var y = Math.round(refs*d.rate);
+      var badge = it.tier==="rag"
+        ? '<span class="badge rag">RAG</span>'
+        : '<span class="badge pub">公開note</span>';
+      return '<tr><td>'+it.t+'</td><td>'+badge+'</td>'
+        + '<td class="num">'+fmt(refs)+'</td>'
+        + '<td><div class="bar"><i style="width:'+Math.round(it.share/maxShare*100)+'%"></i></div></td>'
+        + '<td class="num yen">¥'+fmt(y)+'</td></tr>';
+    }).join("");
+  }
+
+  /* ---- live feed (signature) ---- */
+  var QUERIES = [
+    "確定申告のやり方を教えて","メディア運営のKPIって何を見ればいい？",
+    "インボイス制度の登録は必要？","AIと著作権の関係を整理して",
+    "ライブ配信ビジネスの収益モデルは？","取材依頼メールの例文がほしい",
+    "生成AIの社内導入の手順は？","DX投資の統計データを見せて"
+  ];
+  function startFeed(d){
+    var feed = document.getElementById("feed");
+    feed.innerHTML = "";
+    if(feedTimer) clearInterval(feedTimer);
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function add(initial){
+      var a  = AI[Math.floor(Math.random()*AI.length)];
+      var it = d.items[Math.floor(Math.random()*d.items.length)];
+      var q  = QUERIES[Math.floor(Math.random()*QUERIES.length)];
+      var li = document.createElement("li");
+      var yen = (d.rate*(0.8+Math.random()*0.6)).toFixed(1);
+      li.innerHTML = '<span class="src" style="color:'+a.color+'">'+a.name+'</span>'
+        + '<span>「'+q+'」への回答で<b>『'+it.t.slice(0,17)+(it.t.length>17?"…":"")+'』</b>を参照</span>'
+        + '<span class="yen num">+¥'+yen+'</span><span class="t num">'+(initial?initial+"分前":"たった今")+'</span>';
+      feed.prepend(li);
+      while(feed.children.length>6) feed.removeChild(feed.lastChild);
+    }
+    add(12); add(7); add(3); add(1);
+    if(!reduce) feedTimer = setInterval(function(){ add(); }, 4200);
+  }
+
+  /* ---- persona switch ---- */
+  var bC = document.getElementById("pCreator"), bM = document.getElementById("pMedia");
+  function setPersona(p){
+    state = p;
+    bC.classList.toggle("on", p==="creator");
+    bM.classList.toggle("on", p==="media");
+    bC.setAttribute("aria-selected", p==="creator");
+    bM.setAttribute("aria-selected", p==="media");
+    render();
+  }
+  bC.addEventListener("click", function(){ setPersona("creator"); });
+  bM.addEventListener("click", function(){ setPersona("media"); });
+
+  render();
+})();
+</script>
+</body>
+</html>
